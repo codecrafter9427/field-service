@@ -8,7 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 from sqlalchemy import func, select
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import CurrentUser, DbSession, DispatcherUser
 from app.api.errors import bad_request, not_found
 from app.models import Customer, ServiceLocation
 from app.schemas.common import Page, PageMeta
@@ -84,7 +84,7 @@ def list_service_locations(
 
 @router.post("", response_model=ServiceLocationOut, status_code=201)
 def create_service_location(
-    body: ServiceLocationCreate, user: CurrentUser, db: DbSession
+    body: ServiceLocationCreate, user: DispatcherUser, db: DbSession
 ) -> ServiceLocationOut:
     _ensure_customer(db, user, body.customer_id)
     row = ServiceLocation(
@@ -116,7 +116,7 @@ def get_service_location(
 def update_service_location(
     location_id: UUID,
     body: ServiceLocationUpdate,
-    user: CurrentUser,
+    user: DispatcherUser,
     db: DbSession,
 ) -> ServiceLocationOut:
     row = _get_location(db, user, location_id)
@@ -134,7 +134,7 @@ def update_service_location(
 
 @router.delete("/{location_id}", status_code=204)
 def archive_service_location(
-    location_id: UUID, user: CurrentUser, db: DbSession
+    location_id: UUID, user: DispatcherUser, db: DbSession
 ) -> None:
     row = _get_location(db, user, location_id)
     row.archived_at = datetime.now(tz=timezone.utc)

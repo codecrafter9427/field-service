@@ -9,8 +9,9 @@ from fastapi import APIRouter
 from sqlalchemy import select
 
 from app.ai import get_ai_provider
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import CurrentUser, DbSession, DispatcherUser
 from app.api.errors import bad_request, not_found
+from app.services.permissions import require_work_order_access
 from app.models import (
     Asset,
     Attachment,
@@ -50,6 +51,7 @@ def _get_org_work_order(db: DbSession, user: CurrentUser, work_order_id: UUID) -
         raise not_found("Work order")
     if wo.organization_id != user.organization_id:
         raise not_found("Work order")
+    require_work_order_access(db, user, wo, mutate=True)
     return wo
 
 
@@ -424,7 +426,7 @@ async def confirm_checklist_suggestions(
 async def service_memory(
     body: ServiceMemorySearchRequest,
     db: DbSession,
-    user: CurrentUser,
+    user: DispatcherUser,
 ) -> ServiceMemoryResponse:
     """Differentiator: search recurring failures by asset/customer; AI summarizes recorded history."""
     if body.asset_id is not None:

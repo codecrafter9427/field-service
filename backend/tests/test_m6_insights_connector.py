@@ -16,7 +16,7 @@ def test_connector_health(client, dispatcher_token):
     assert body["product"] == "field-service"
     assert body["connector"] == "insights"
     assert body["version"] == "v1"
-    assert body["milestone"] == "6"
+    assert body["milestone"] == "7"
 
 
 def test_connector_summary_shape(client, dispatcher_token):

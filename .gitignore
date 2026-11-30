@@ -9,6 +9,14 @@ web/.next/
 mobile/.gradle/
 mobile/**/build/
 mobile/local.properties
+mobile/keystore.properties
+mobile/*.jks
+mobile/*.keystore
+mobile/androidApp/*.jks
+mobile/androidApp/*.keystore
 *.iml
 .idea/
 .DS_Store
+backups/
+*.dump
+*.sql.bak

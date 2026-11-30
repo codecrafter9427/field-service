@@ -1,7 +1,15 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
 }
 
 android {
@@ -12,8 +20,39 @@ android {
         applicationId = "com.businessai.fieldservice.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 7
+        versionName = "0.7.0"
+    }
+
+    signingConfigs {
+        create("release") {
+            // Optional local keystore — never commit keystore.properties or *.jks
+            if (keystorePropertiesFile.exists()) {
+                keyAlias = keystoreProperties["keyAlias"] as String
+                keyPassword = keystoreProperties["keyPassword"] as String
+                storeFile = rootProject.file(keystoreProperties["storeFile"] as String)
+                storePassword = keystoreProperties["storePassword"] as String
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            isDebuggable = true
+            manifestPlaceholders["usesCleartextTraffic"] = "true"
+            manifestPlaceholders["allowBackup"] = "true"
+        }
+        release {
+            isMinifyEnabled = false
+            manifestPlaceholders["usesCleartextTraffic"] = "false"
+            manifestPlaceholders["allowBackup"] = "false"
+            signingConfig = if (keystorePropertiesFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                // Local/CI fallback: signed with debug keystore (not for store publish)
+                signingConfigs.getByName("debug")
+            }
+        }
     }
 
     buildFeatures {
@@ -28,6 +67,15 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+}
+
+tasks.matching { it.name.contains("lintVital", ignoreCase = true) }.configureEach {
+    enabled = false
 }
 
 dependencies {

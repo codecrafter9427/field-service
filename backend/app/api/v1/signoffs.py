@@ -13,6 +13,7 @@ from app.api.errors import not_found
 from app.models import AuditEvent, CustomerSignoff, JobActivity, WorkOrder
 from app.models.enums import JobActivityType
 from app.schemas.signoffs import SignoffCreate, SignoffOut
+from app.services.permissions import require_work_order_access
 
 router = APIRouter()
 
@@ -27,6 +28,7 @@ def _get_work_order(db: DbSession, user: CurrentUser, work_order_id: UUID) -> Wo
     )
     if row is None:
         raise not_found("Work order")
+    require_work_order_access(db, user, row, mutate=True)
     return row
 
 

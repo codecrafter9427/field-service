@@ -92,14 +92,15 @@ def test_ai_endpoints_require_auth(client: TestClient):
 
 def test_service_report_draft_and_approve(client: TestClient, tech_token: str):
     headers = {"Authorization": f"Bearer {tech_token}"}
-    # Pick a seeded work order
+    # M7: tech may only use AI on assigned jobs
+    agenda = client.get("/api/v1/assignments/agenda", headers=headers)
+    assert agenda.status_code == 200, agenda.text
+    assert agenda.json()
+    wo_id = agenda.json()[0]["work_order_id"]
     db = SessionLocal()
     try:
-        wo = db.scalar(
-            select(WorkOrder).where(WorkOrder.organization_id == DEMO_ORG_ID).limit(1)
-        )
+        wo = db.get(WorkOrder, __import__("uuid").UUID(wo_id))
         assert wo is not None
-        wo_id = str(wo.id)
         status_before = wo.status
     finally:
         db.close()
@@ -289,4 +290,4 @@ def test_health_milestone_4(client: TestClient):
     """AI suite health check; product milestone is now 5."""
     res = client.get("/health")
     assert res.status_code == 200
-    assert res.json()["milestone"] == "6"
+    assert res.json()["milestone"] == "7"

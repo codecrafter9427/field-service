@@ -8,7 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter
 from sqlalchemy import select
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import DispatcherUser, DbSession
 from app.api.errors import not_found
 from app.api.v1.work_orders import _to_out as work_order_to_out
 from app.models import (
@@ -40,13 +40,13 @@ router = APIRouter()
 
 
 @router.get("/service", response_model=ServiceSummaryReport)
-def service_summary(user: CurrentUser, db: DbSession) -> ServiceSummaryReport:
+def service_summary(user: DispatcherUser, db: DbSession) -> ServiceSummaryReport:
     return build_service_summary(db, user.organization_id)
 
 
 @router.get("/service/work-orders/{work_order_id}", response_model=PrintableServiceReport)
 def printable_service_report(
-    work_order_id: UUID, user: CurrentUser, db: DbSession
+    work_order_id: UUID, user: DispatcherUser, db: DbSession
 ) -> PrintableServiceReport:
     wo = db.scalar(
         select(WorkOrder).where(
@@ -186,7 +186,7 @@ def printable_service_report(
         )
 
     return PrintableServiceReport(
-        work_order=work_order_to_out(db, wo),
+        work_order=work_order_to_out(db, wo, viewer=user),
         customer_name=customer.name if customer else None,
         location_label=location_label,
         asset_name=asset.name if asset else None,

@@ -30,10 +30,19 @@ def test_other_org_cannot_see_demo_customers(client, other_token):
     assert body["items"][0]["name"] == "Secret Other Tenant Site"
 
 
-def test_work_orders_scoped_to_org(client, tech_token, other_token):
-    demo = client.get(
+def test_work_orders_scoped_to_org(client, tech_token, other_token, dispatcher_token):
+    # M7: technicians only see assigned jobs; staff still see full org list
+    tech = client.get(
         "/api/v1/work-orders",
         headers={"Authorization": f"Bearer {tech_token}"},
+    )
+    assert tech.status_code == 200
+    assert tech.json()["meta"]["total"] >= 1
+    assert all(item["organization_id"] == DEMO_ORG for item in tech.json()["items"])
+
+    demo = client.get(
+        "/api/v1/work-orders",
+        headers={"Authorization": f"Bearer {dispatcher_token}"},
     )
     assert demo.status_code == 200
     assert demo.json()["meta"]["total"] >= 20

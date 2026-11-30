@@ -20,7 +20,10 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:3003"
     demo_auth_enabled: bool = True
     secret_key: str = "replace_with_local_demo_secret"
-    access_token_expire_minutes: int = 480
+    # M7 pilot default: 4h (was 480). Override via env for longer demos.
+    access_token_expire_minutes: int = 240
+    # When false (default), ignore client X-Forwarded-For for rate-limit keys
+    trust_x_forwarded_for: bool = False
     ai_provider: str = "demo"
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.2"

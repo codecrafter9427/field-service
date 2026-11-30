@@ -1,17 +1,25 @@
-"""FastAPI application entrypoint — Field Service Milestone 6."""
+"""FastAPI application entrypoint — Field Service Milestone 7."""
 
 from __future__ import annotations
 
 import logging
 import sys
+import time
+import uuid
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 
 from app.api.v1.router import api_router
 from app.core.config import settings
+from app.core.database import SessionLocal
 
 logger = logging.getLogger("field_service")
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+)
 
 
 def _guard_production_secrets() -> None:
@@ -33,11 +41,10 @@ _guard_production_secrets()
 
 app = FastAPI(
     title="Field Service API",
-    version="0.6.0",
+    version="0.7.0",
     description=(
-        "Portfolio MVP Milestone 6 — customer job-status portal, signed staff tokens, "
-        "rate limits, and Insights connector. Preserves M5 offline note/status/checklist sync. "
-        "No paid APIs."
+        "Portfolio MVP Milestone 7 — security hardening, role tightening, CI/mobile release "
+        "path, monitoring, and data-ops. Preserves M5/M6 sync + portal. No paid APIs."
     ),
 )
 
@@ -50,13 +57,69 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def structured_request_log(request: Request, call_next):
+    """Lightweight structured access log (no paid APM)."""
+    request_id = request.headers.get("x-request-id") or str(uuid.uuid4())
+    started = time.perf_counter()
+    status_code = 500
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        response.headers["X-Request-Id"] = request_id
+        return response
+    finally:
+        duration_ms = round((time.perf_counter() - started) * 1000, 1)
+        # Skip noisy health probes in access logs
+        if request.url.path not in {"/health", "/health/ready"}:
+            logger.info(
+                "request_id=%s method=%s path=%s status=%s duration_ms=%s",
+                request_id,
+                request.method,
+                request.url.path,
+                status_code,
+                duration_ms,
+            )
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {
         "status": "ok",
         "service": "field-service",
-        "milestone": "6",
+        "milestone": "7",
         "ai_provider": settings.ai_provider,
+    }
+
+
+@app.get("/health/ready")
+def health_ready() -> dict[str, str]:
+    """Readiness: process up + database reachable."""
+    try:
+        db = SessionLocal()
+        try:
+            db.execute(text("SELECT 1"))
+        finally:
+            db.close()
+    except Exception as exc:  # pragma: no cover - exercised when DB down
+        logger.warning("readiness_db_failed error=%s", exc)
+        from fastapi import HTTPException
+
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": {
+                    "code": "not_ready",
+                    "message": "Database unavailable",
+                    "details": None,
+                }
+            },
+        ) from exc
+    return {
+        "status": "ready",
+        "service": "field-service",
+        "milestone": "7",
+        "database": "ok",
     }
 
 

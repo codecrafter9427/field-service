@@ -9,6 +9,7 @@ from collections import defaultdict, deque
 from fastapi import Request
 
 from app.api.errors import api_error
+from app.core.config import settings
 from starlette import status
 
 _lock = threading.Lock()
@@ -16,9 +17,14 @@ _buckets: dict[str, deque[float]] = defaultdict(deque)
 
 
 def client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    """Return client IP for rate limiting.
+
+    X-Forwarded-For is ignored unless TRUST_X_FORWARDED_FOR=true (trusted proxy).
+    """
+    if settings.trust_x_forwarded_for:
+        forwarded = request.headers.get("x-forwarded-for")
+        if forwarded:
+            return forwarded.split(",")[0].strip() or "unknown"
     if request.client:
         return request.client.host
     return "unknown"

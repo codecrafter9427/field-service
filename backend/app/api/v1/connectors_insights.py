@@ -46,7 +46,7 @@ def connector_health(
         "product": "field-service",
         "connector": "insights",
         "version": "v1",
-        "milestone": "6",
+        "milestone": "7",
     }
 
 

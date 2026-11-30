@@ -8,9 +8,9 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 from sqlalchemy import func, or_, select
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import CurrentUser, DbSession, DispatcherUser
 from app.api.errors import bad_request, not_found
-from app.models import Asset, Customer, ServiceLocation
+from app.models import Asset, Customer, ServiceLocation, WorkOrder
 from app.schemas.assets import (
     AssetCreate,
     AssetOut,
@@ -19,6 +19,7 @@ from app.schemas.assets import (
 )
 from app.schemas.common import Page, PageMeta
 from app.services.history import service_history
+from app.services.permissions import assigned_work_order_ids, is_technician
 
 router = APIRouter()
 
@@ -33,6 +34,19 @@ def _get_asset(db: DbSession, user: CurrentUser, asset_id: UUID) -> Asset:
     )
     if asset is None:
         raise not_found("Asset")
+    if is_technician(user):
+        assigned_ids = assigned_work_order_ids(db, user)
+        linked = None
+        if assigned_ids:
+            linked = db.scalar(
+                select(WorkOrder.id).where(
+                    WorkOrder.id.in_(assigned_ids),
+                    WorkOrder.asset_id == asset_id,
+                    WorkOrder.organization_id == user.organization_id,
+                )
+            )
+        if linked is None:
+            raise not_found("Asset")
     return asset
 
 
@@ -85,6 +99,28 @@ def list_assets(
         Asset.organization_id == user.organization_id,
         Asset.archived_at.is_(None),
     )
+    if is_technician(user):
+        assigned_ids = assigned_work_order_ids(db, user)
+        if not assigned_ids:
+            return Page(
+                items=[],
+                meta=PageMeta(page=page, page_size=page_size, total=0),
+            )
+        asset_ids = set(
+            db.scalars(
+                select(WorkOrder.asset_id).where(
+                    WorkOrder.id.in_(assigned_ids),
+                    WorkOrder.asset_id.is_not(None),
+                    WorkOrder.organization_id == user.organization_id,
+                )
+            ).all()
+        )
+        if not asset_ids:
+            return Page(
+                items=[],
+                meta=PageMeta(page=page, page_size=page_size, total=0),
+            )
+        stmt = stmt.where(Asset.id.in_(asset_ids))
     if customer_id is not None:
         stmt = stmt.where(Asset.customer_id == customer_id)
     if q:
@@ -110,7 +146,7 @@ def list_assets(
 
 
 @router.post("", response_model=AssetOut, status_code=201)
-def create_asset(body: AssetCreate, db: DbSession, user: CurrentUser) -> AssetOut:
+def create_asset(body: AssetCreate, db: DbSession, user: DispatcherUser) -> AssetOut:
     _ensure_customer(db, user.organization_id, body.customer_id)
     _ensure_location(
         db, user.organization_id, body.service_location_id, body.customer_id
@@ -140,7 +176,7 @@ def get_asset(asset_id: UUID, db: DbSession, user: CurrentUser) -> AssetOut:
 
 @router.patch("/{asset_id}", response_model=AssetOut)
 def update_asset(
-    asset_id: UUID, body: AssetUpdate, db: DbSession, user: CurrentUser
+    asset_id: UUID, body: AssetUpdate, db: DbSession, user: DispatcherUser
 ) -> AssetOut:
     row = _get_asset(db, user, asset_id)
     data = body.model_dump(exclude_unset=True)
@@ -158,7 +194,7 @@ def update_asset(
 
 
 @router.delete("/{asset_id}", status_code=204)
-def archive_asset(asset_id: UUID, db: DbSession, user: CurrentUser) -> None:
+def archive_asset(asset_id: UUID, db: DbSession, user: DispatcherUser) -> None:
     row = _get_asset(db, user, asset_id)
     row.archived_at = datetime.now(timezone.utc)
     db.commit()

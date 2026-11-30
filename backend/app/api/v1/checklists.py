@@ -18,6 +18,11 @@ from app.schemas.work_orders import (
     ChecklistItemUpdate,
     ChecklistOut,
 )
+from app.services.permissions import (
+    assigned_work_order_ids,
+    is_technician,
+    require_work_order_access,
+)
 
 router = APIRouter()
 
@@ -38,6 +43,7 @@ def _ensure_work_order(db: DbSession, user: CurrentUser, work_order_id: UUID) ->
     )
     if row is None:
         raise not_found("Work order")
+    require_work_order_access(db, user, row, mutate=True)
     return row
 
 
@@ -61,7 +67,13 @@ def list_checklists(
 ) -> list[ChecklistOut]:
     filters = [Checklist.organization_id == user.organization_id]
     if work_order_id is not None:
+        _ensure_work_order(db, user, work_order_id)
         filters.append(Checklist.work_order_id == work_order_id)
+    elif is_technician(user):
+        assigned_ids = assigned_work_order_ids(db, user)
+        if not assigned_ids:
+            return []
+        filters.append(Checklist.work_order_id.in_(assigned_ids))
 
     rows = db.scalars(select(Checklist).where(*filters).order_by(Checklist.name)).all()
     # Ensure items are loaded
@@ -116,6 +128,11 @@ def update_checklist_item(
     if item is None:
         raise not_found("Checklist item")
 
+    checklist = db.get(Checklist, item.checklist_id)
+    if checklist is None:
+        raise not_found("Checklist item")
+    _ensure_work_order(db, user, checklist.work_order_id)
+
     # M5: optimistic concurrency — never silent overwrite
     if not _same_instant(item.updated_at, body.base_updated_at):
         raise conflict(
@@ -127,7 +144,6 @@ def update_checklist_item(
     item.completed_at = (
         datetime.now(tz=timezone.utc) if body.is_completed else None
     )
-    checklist = db.get(Checklist, item.checklist_id)
     if checklist is not None:
         db.add(
             JobActivity(

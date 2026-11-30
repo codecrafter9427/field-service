@@ -8,9 +8,9 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 from sqlalchemy import func, select
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import CurrentUser, DbSession, DispatcherUser
 from app.api.errors import not_found
-from app.models import Customer
+from app.models import Customer, WorkOrder
 from app.schemas.assets import ServiceHistoryItem
 from app.schemas.common import Page, PageMeta
 from app.schemas.customers import (
@@ -19,6 +19,7 @@ from app.schemas.customers import (
     CustomerUpdate,
 )
 from app.services.history import service_history
+from app.services.permissions import assigned_work_order_ids, is_technician
 
 router = APIRouter()
 
@@ -33,6 +34,20 @@ def _get_customer(db: DbSession, user: CurrentUser, customer_id: UUID) -> Custom
     )
     if row is None:
         raise not_found("Customer")
+    if is_technician(user):
+        assigned_ids = assigned_work_order_ids(db, user)
+        if not assigned_ids:
+            raise not_found("Customer")
+        linked = db.scalar(
+            select(WorkOrder.id).where(
+                WorkOrder.id.in_(assigned_ids),
+                WorkOrder.customer_id == customer_id,
+                WorkOrder.organization_id == user.organization_id,
+                WorkOrder.archived_at.is_(None),
+            )
+        )
+        if linked is None:
+            raise not_found("Customer")
     return row
 
 
@@ -48,6 +63,28 @@ def list_customers(
         Customer.organization_id == user.organization_id,
         Customer.archived_at.is_(None),
     ]
+    if is_technician(user):
+        assigned_ids = assigned_work_order_ids(db, user)
+        if not assigned_ids:
+            return Page(
+                items=[],
+                meta=PageMeta(page=page, page_size=page_size, total=0),
+            )
+        customer_ids = set(
+            db.scalars(
+                select(WorkOrder.customer_id).where(
+                    WorkOrder.id.in_(assigned_ids),
+                    WorkOrder.organization_id == user.organization_id,
+                    WorkOrder.archived_at.is_(None),
+                )
+            ).all()
+        )
+        if not customer_ids:
+            return Page(
+                items=[],
+                meta=PageMeta(page=page, page_size=page_size, total=0),
+            )
+        filters.append(Customer.id.in_(customer_ids))
     if search:
         like = f"%{search.strip()}%"
         filters.append(Customer.name.ilike(like))
@@ -69,7 +106,7 @@ def list_customers(
 
 @router.post("", response_model=CustomerOut, status_code=201)
 def create_customer(
-    body: CustomerCreate, user: CurrentUser, db: DbSession
+    body: CustomerCreate, user: DispatcherUser, db: DbSession
 ) -> CustomerOut:
     row = Customer(
         organization_id=user.organization_id,
@@ -95,7 +132,7 @@ def get_customer(
 def update_customer(
     customer_id: UUID,
     body: CustomerUpdate,
-    user: CurrentUser,
+    user: DispatcherUser,
     db: DbSession,
 ) -> CustomerOut:
     row = _get_customer(db, user, customer_id)
@@ -113,7 +150,7 @@ def update_customer(
 
 @router.delete("/{customer_id}", status_code=204)
 def archive_customer(
-    customer_id: UUID, user: CurrentUser, db: DbSession
+    customer_id: UUID, user: DispatcherUser, db: DbSession
 ) -> None:
     row = _get_customer(db, user, customer_id)
     row.archived_at = datetime.now(tz=timezone.utc)

@@ -214,10 +214,11 @@ class ConflictException(
 
 fun HttpException.toConflictOrRethrow(): Nothing {
     if (statusCode == 409) {
+        val body = message ?: ""
         val server =
-            JsonLite.nestedObject(message, "details", "server")
-                ?: JsonLite.objectField(message, "server")
-        throw ConflictException(statusCode, server, message)
+            JsonLite.nestedObject(body, "details", "server")
+                ?: JsonLite.objectField(body, "server")
+        throw ConflictException(statusCode, server, body)
     }
     throw this
 }

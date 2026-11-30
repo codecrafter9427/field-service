@@ -8,8 +8,8 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 from sqlalchemy import select
 
-from app.api.deps import CurrentUser, DbSession
-from app.api.errors import bad_request, not_found
+from app.api.deps import CurrentUser, DbSession, DispatcherUser
+from app.api.errors import api_error, bad_request, not_found
 from app.models import User, WorkOrder, WorkOrderAssignment
 from app.models.enums import JobActivityType, UserRole, WorkOrderStatus
 from app.models.work_order import JobActivity
@@ -20,6 +20,7 @@ from app.schemas.work_orders import (
     TechnicianOut,
 )
 from app.services.overlap import find_overlapping_work_orders
+from starlette import status
 
 router = APIRouter()
 
@@ -64,7 +65,7 @@ def _to_assignment_out(
 
 
 @router.get("/technicians", response_model=list[TechnicianOut])
-def list_technicians(user: CurrentUser, db: DbSession) -> list[TechnicianOut]:
+def list_technicians(user: DispatcherUser, db: DbSession) -> list[TechnicianOut]:
     rows = db.scalars(
         select(User)
         .where(
@@ -96,7 +97,10 @@ def list_assignments(
     technician_id: UUID | None = Query(None),
 ) -> Page[AssignmentOut]:
     filters = [WorkOrderAssignment.organization_id == user.organization_id]
-    if technician_id is not None:
+    if user.role == UserRole.TECHNICIAN.value:
+        # M7: techs only see their own assignment rows
+        filters.append(WorkOrderAssignment.technician_id == user.id)
+    elif technician_id is not None:
         filters.append(WorkOrderAssignment.technician_id == technician_id)
 
     # Latest assignment per work order via distinct-on style: fetch then dedupe
@@ -134,13 +138,20 @@ def technician_agenda(
 ) -> list[AssignmentOut]:
     """Agenda for a technician (defaults to current user when role=technician)."""
     target_id = technician_id
-    if target_id is None:
-        if user.role != UserRole.TECHNICIAN.value:
-            raise bad_request(
-                "technician_id_required",
-                "technician_id is required for dispatcher/admin agenda queries",
+    if user.role == UserRole.TECHNICIAN.value:
+        # M7: technicians may only view their own agenda
+        if target_id is not None and target_id != user.id:
+            raise api_error(
+                status.HTTP_403_FORBIDDEN,
+                "forbidden_agenda",
+                "Technicians may only view their own agenda",
             )
         target_id = user.id
+    elif target_id is None:
+        raise bad_request(
+            "technician_id_required",
+            "technician_id is required for dispatcher/admin agenda queries",
+        )
 
     tech = db.scalar(
         select(User).where(
@@ -185,7 +196,7 @@ def technician_agenda(
 
 @router.post("", response_model=AssignmentOut, status_code=201)
 def create_assignment(
-    body: AssignmentCreate, user: CurrentUser, db: DbSession
+    body: AssignmentCreate, user: DispatcherUser, db: DbSession
 ) -> AssignmentOut:
     wo = db.scalar(
         select(WorkOrder).where(

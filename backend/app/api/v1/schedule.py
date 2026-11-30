@@ -13,6 +13,7 @@ from app.models import User, WorkOrder, WorkOrderAssignment
 from app.models.enums import WorkOrderStatus
 from app.schemas.work_orders import ScheduleItem
 from app.services.overlap import find_overlapping_work_orders
+from app.services.permissions import is_technician
 
 router = APIRouter()
 
@@ -26,6 +27,9 @@ def list_schedule(
     technician_id: UUID | None = Query(None),
 ) -> list[ScheduleItem]:
     """List scheduled jobs for the org; flags overlapping technician windows."""
+    # M7: technicians only see their own scheduled assignments
+    if is_technician(user):
+        technician_id = user.id
     filters = [
         WorkOrder.organization_id == user.organization_id,
         WorkOrder.archived_at.is_(None),

@@ -138,4 +138,6 @@ def generate_portal_token() -> str:
 
 
 def hash_portal_token(raw_token: str) -> str:
-    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    """SHA-256 of raw token peppered with SECRET_KEY (M7)."""
+    pepper = settings.secret_key.encode("utf-8")
+    return hashlib.sha256(pepper + b"|" + raw_token.encode("utf-8")).hexdigest()

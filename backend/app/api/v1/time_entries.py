@@ -12,6 +12,11 @@ from app.api.errors import bad_request, not_found
 from app.models import JobActivity, TimeEntry, User, WorkOrder
 from app.models.enums import JobActivityType
 from app.schemas.work_orders import TimeEntryCreate, TimeEntryOut, TimeEntryUpdate
+from app.services.permissions import (
+    assigned_work_order_ids,
+    is_technician,
+    require_work_order_access,
+)
 
 router = APIRouter()
 
@@ -26,6 +31,7 @@ def _ensure_work_order(db: DbSession, user: CurrentUser, work_order_id: UUID) ->
     )
     if row is None:
         raise not_found("Work order")
+    require_work_order_access(db, user, row, mutate=True)
     return row
 
 
@@ -37,7 +43,15 @@ def list_time_entries(
 ) -> list[TimeEntryOut]:
     filters = [TimeEntry.organization_id == user.organization_id]
     if work_order_id is not None:
+        _ensure_work_order(db, user, work_order_id)
         filters.append(TimeEntry.work_order_id == work_order_id)
+    elif is_technician(user):
+        filters.append(TimeEntry.technician_id == user.id)
+        assigned_ids = assigned_work_order_ids(db, user)
+        if assigned_ids:
+            filters.append(TimeEntry.work_order_id.in_(assigned_ids))
+        else:
+            return []
     rows = db.scalars(
         select(TimeEntry).where(*filters).order_by(TimeEntry.started_at.desc())
     ).all()
@@ -50,6 +64,11 @@ def create_time_entry(
 ) -> TimeEntryOut:
     _ensure_work_order(db, user, body.work_order_id)
     tech_id = body.technician_id or user.id
+    if is_technician(user) and tech_id != user.id:
+        raise bad_request(
+            "forbidden_technician",
+            "Technicians may only create time entries for themselves",
+        )
     tech = db.scalar(
         select(User).where(
             User.id == tech_id,

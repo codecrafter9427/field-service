@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import CurrentUser, DbSession, DispatcherUser
 from app.api.errors import bad_request, conflict, not_found
 from app.models import (
     Customer,
@@ -31,6 +31,13 @@ from app.schemas.work_orders import (
     WorkOrderUpdate,
 )
 from app.services.overlap import find_overlapping_work_orders
+from app.services.permissions import (
+    assigned_work_order_ids,
+    is_technician,
+    redact_financial_for_user,
+    require_work_order_access,
+    tech_allowed_update_fields,
+)
 
 router = APIRouter()
 
@@ -68,6 +75,7 @@ def _to_out(
     row: WorkOrder,
     *,
     overlap_ids: list[UUID] | None = None,
+    viewer: User | None = None,
 ) -> WorkOrderOut:
     assignment = _latest_assignment(db, row.id)
     tech_id = assignment.technician_id if assignment else None
@@ -82,6 +90,10 @@ def _to_out(
             exclude_work_order_id=row.id,
         )
     overlaps = overlaps or []
+    estimate = row.estimate_amount
+    labor = row.labor_rate
+    if viewer is not None:
+        estimate, labor = redact_financial_for_user(viewer, estimate, labor)
     return WorkOrderOut(
         id=row.id,
         organization_id=row.organization_id,
@@ -96,8 +108,8 @@ def _to_out(
         scheduled_start=row.scheduled_start,
         scheduled_end=row.scheduled_end,
         skill_required=row.skill_required,
-        estimate_amount=row.estimate_amount,
-        labor_rate=row.labor_rate,
+        estimate_amount=estimate,
+        labor_rate=labor,
         created_by_id=row.created_by_id,
         created_at=row.created_at,
         updated_at=row.updated_at,
@@ -108,7 +120,9 @@ def _to_out(
     )
 
 
-def _get_work_order(db: DbSession, user: CurrentUser, work_order_id: UUID) -> WorkOrder:
+def _get_work_order(
+    db: DbSession, user: CurrentUser, work_order_id: UUID, *, mutate: bool = False
+) -> WorkOrder:
     row = db.scalar(
         select(WorkOrder).where(
             WorkOrder.id == work_order_id,
@@ -118,6 +132,7 @@ def _get_work_order(db: DbSession, user: CurrentUser, work_order_id: UUID) -> Wo
     )
     if row is None:
         raise not_found("Work order")
+    require_work_order_access(db, user, row, mutate=mutate)
     return row
 
 
@@ -246,6 +261,14 @@ def list_work_orders(
         filters.append(WorkOrder.status == status)
     if customer_id:
         filters.append(WorkOrder.customer_id == customer_id)
+    if is_technician(user):
+        assigned_ids = assigned_work_order_ids(db, user)
+        if not assigned_ids:
+            return Page(
+                items=[],
+                meta=PageMeta(page=page, page_size=page_size, total=0),
+            )
+        filters.append(WorkOrder.id.in_(assigned_ids))
 
     total = db.scalar(select(func.count()).select_from(WorkOrder).where(*filters)) or 0
     rows = db.scalars(
@@ -257,14 +280,14 @@ def list_work_orders(
     ).all()
 
     return Page(
-        items=[_to_out(db, row) for row in rows],
+        items=[_to_out(db, row, viewer=user) for row in rows],
         meta=PageMeta(page=page, page_size=page_size, total=total),
     )
 
 
 @router.post("", response_model=WorkOrderOut, status_code=201)
 def create_work_order(
-    body: WorkOrderCreate, user: CurrentUser, db: DbSession
+    body: WorkOrderCreate, user: DispatcherUser, db: DbSession
 ) -> WorkOrderOut:
     if body.status not in VALID_STATUSES:
         raise bad_request("invalid_status", f"Unknown status: {body.status}")
@@ -317,14 +340,14 @@ def create_work_order(
     )
     db.commit()
     db.refresh(row)
-    return _to_out(db, row, overlap_ids=overlaps)
+    return _to_out(db, row, overlap_ids=overlaps, viewer=user)
 
 
 @router.get("/{work_order_id}", response_model=WorkOrderOut)
 def get_work_order(
     work_order_id: UUID, user: CurrentUser, db: DbSession
 ) -> WorkOrderOut:
-    return _to_out(db, _get_work_order(db, user, work_order_id))
+    return _to_out(db, _get_work_order(db, user, work_order_id), viewer=user)
 
 
 @router.patch("/{work_order_id}", response_model=WorkOrderOut)
@@ -334,9 +357,19 @@ def update_work_order(
     user: CurrentUser,
     db: DbSession,
 ) -> WorkOrderOut:
-    row = _get_work_order(db, user, work_order_id)
+    row = _get_work_order(db, user, work_order_id, mutate=True)
     data = body.model_dump(exclude_unset=True)
     base_updated_at = data.pop("base_updated_at", None)
+
+    if is_technician(user):
+        allowed = tech_allowed_update_fields()
+        forbidden = set(data.keys()) - allowed
+        if forbidden:
+            raise bad_request(
+                "forbidden_fields",
+                "Technicians may only update status on assigned jobs",
+                details={"forbidden_fields": sorted(forbidden)},
+            )
 
     if "status" in data and data["status"] not in VALID_STATUSES:
         raise bad_request("invalid_status", f"Unknown status: {data['status']}")
@@ -353,7 +386,9 @@ def update_work_order(
         if not _same_instant(row.updated_at, base_updated_at):
             raise conflict(
                 "Work order was modified by another client",
-                details={"server": _to_out(db, row).model_dump(mode="json")},
+                details={
+                    "server": _to_out(db, row, viewer=user).model_dump(mode="json")
+                },
             )
 
     new_start = data.get("scheduled_start", row.scheduled_start)
@@ -387,12 +422,12 @@ def update_work_order(
 
     db.commit()
     db.refresh(row)
-    return _to_out(db, row)
+    return _to_out(db, row, viewer=user)
 
 
 @router.delete("/{work_order_id}", status_code=204)
 def archive_work_order(
-    work_order_id: UUID, user: CurrentUser, db: DbSession
+    work_order_id: UUID, user: DispatcherUser, db: DbSession
 ) -> None:
     row = _get_work_order(db, user, work_order_id)
     row.archived_at = datetime.now(tz=timezone.utc)
@@ -402,7 +437,7 @@ def archive_work_order(
 @router.post("/{work_order_id}/assign", response_model=AssignmentOut)
 def assign_technician(
     work_order_id: UUID,
-    user: CurrentUser,
+    user: DispatcherUser,
     db: DbSession,
     technician_id: UUID = Query(...),
     notes: str | None = Query(None),
