@@ -2,9 +2,20 @@
 
 Portfolio demo guidance for the local Postgres volume (Docker Compose host port **5434**).
 
-## Dump
+## Dump (scripted)
 
-With Compose running from `products/field-service`:
+From `products/field-service` with Compose running:
+
+```bash
+# macOS / Linux
+chmod +x scripts/backup_db.sh
+./scripts/backup_db.sh
+
+# Windows PowerShell
+.\scripts\backup_db.ps1
+```
+
+Manual equivalent:
 
 ```bash
 docker compose exec -T db pg_dump -U field_service -d field_service -Fc > field_service_backup.dump
@@ -33,9 +44,19 @@ cd backend
 alembic upgrade head
 ```
 
+## Restore drill (M7 — do once per pilot setup)
+
+1. `docker compose up -d` and confirm `/health/ready` → `database: ok`
+2. Run `./scripts/backup_db.sh` (or `.ps1`) → note dump path + size
+3. Optional destructive check on a **scratch** volume/container only: restore dump with `--clean --if-exists`
+4. `alembic upgrade head` if needed; `python -m scripts.seed` only if you intentionally want demo data reset
+5. Confirm `GET /health` and a dispatcher login still work
+6. **Portal links:** raw tokens are never in the DB (SHA-256 + pepper). After restore, previously shared customer URLs only work if the same `SECRET_KEY` is used **and** the hashed rows are present. Otherwise create new portal links from the dispatcher UI.
+
 ## Notes
 
 - Default credentials are local placeholders from `.env.example` — not production secrets.
 - Volume name: `field_service_pgdata` (see `docker-compose.yml`).
-- Customer portal **raw tokens are never stored**; only SHA-256 hashes. Restoring a DB does not recover previously shared raw links unless you kept them outside the DB.
-- This is a prototype backup path — not a HA / PITR runbook.
+- Customer portal **raw tokens are never stored**; only peppered SHA-256 hashes (`SECRET_KEY` pepper since M7). Restoring a DB does not recover previously shared raw links unless you kept them outside the DB.
+- Changing `SECRET_KEY` invalidates existing portal hashes — re-seed or re-issue links after a secret rotation.
+- This is a prototype backup path — not a HA / PITR runbook. No store publish / production deploy without further approval.

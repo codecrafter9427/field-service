@@ -11,7 +11,8 @@ Scripted walkthrough for portfolio demos. Fictional data only. No paid APIs.
 - [ ] `alembic upgrade head` && `python -m scripts.seed`
 - [ ] API: `uvicorn app.main:app --reload --port 8003`
 - [ ] Web: `npm run dev -- --port 3003` (from `web/`)
-- [ ] Confirm `GET http://localhost:8003/health` → `"milestone":"6"`
+- [ ] Confirm `GET http://localhost:8003/health` → `"milestone":"7"`
+- [ ] Confirm `GET http://localhost:8003/health/ready` → `"database":"ok"`
 
 ## Credentials
 
@@ -95,4 +96,5 @@ cd ../web && npm run lint && npm run typecheck
 - [ ] Insights connector health + summary return for dispatcher
 - [ ] Offline note + checklist + status queue → reconnect drain succeeds (M5)
 - [ ] Conflict UI on stale status/checklist; pytest green including `test_m5_offline_sync.py`
-- [ ] README + this DEMO checklist are current (milestone 6)
+- [ ] Tech cannot list unassigned jobs / rates; agenda self-only (M7)
+- [ ] README + this DEMO checklist are current (milestone 7)

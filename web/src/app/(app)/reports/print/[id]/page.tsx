@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
 import { SignaturePad } from "@/components/SignaturePad";
+import { StatusBadge } from "@/components/StatusBadge";
 import {
   apiGet,
   apiSend,
@@ -97,7 +98,7 @@ export default function PrintServiceReportPage() {
             </div>
             <div className="print-meta">
               <div>
-                <span className="badge">{report.work_order.status}</span>
+                <StatusBadge status={report.work_order.status} />
               </div>
               <div className="muted">
                 Job ID: {report.work_order.id.slice(0, 8)}…

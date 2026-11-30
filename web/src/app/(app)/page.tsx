@@ -51,50 +51,52 @@ export default function DashboardPage() {
 
   return (
     <>
-      <h1 className="page-title">Dashboard</h1>
+      <h1 className="page-title">Ops board</h1>
       <p className="page-sub">
-        Dispatcher snapshot — jobs today, unassigned, overlaps, and completion rate.
+        Today&apos;s dispatch pulse — jobs on the board, unassigned work, overlap
+        warnings, and completion rate.
       </p>
       {error ? <div className="error">{error}</div> : null}
 
-      <div className="grid-2">
-        <div className="panel">
-          <h2>Jobs today</h2>
-          <p style={{ fontSize: "2rem", margin: 0 }}>{todayCount}</p>
+      <div className="metric-strip" aria-label="Dispatch metrics">
+        <div className="metric">
+          <span className="metric-label">Jobs today</span>
+          <span className="metric-value">{todayCount}</span>
         </div>
-        <div className="panel">
-          <h2>Unassigned</h2>
-          <p style={{ fontSize: "2rem", margin: 0 }}>{unassigned}</p>
+        <div className="metric">
+          <span className="metric-label">Unassigned</span>
+          <span className="metric-value">{unassigned}</span>
         </div>
-        <div className="panel">
-          <h2>Overlap warnings</h2>
-          <p style={{ fontSize: "2rem", margin: 0 }}>{overlaps}</p>
+        <div className={`metric${overlaps > 0 ? " warn" : ""}`}>
+          <span className="metric-label">Overlap warnings</span>
+          <span className="metric-value">{overlaps}</span>
         </div>
-        <div className="panel">
-          <h2>Completion rate</h2>
-          <p style={{ fontSize: "2rem", margin: 0 }}>
+        <div className="metric accent">
+          <span className="metric-label">Completion rate</span>
+          <span className="metric-value">
             {completionRate === null ? "—" : `${completionRate}%`}
-          </p>
+          </span>
         </div>
-        <div className="panel" style={{ gridColumn: "1 / -1" }}>
-          <h2>Quick links</h2>
-          <div className="toolbar">
-            <Link href="/work-orders" className="btn secondary small">
-              Create / assign work order
-            </Link>
-            <Link href="/schedule" className="btn secondary small">
-              Schedule board
-            </Link>
-            <Link href="/reports" className="btn secondary small">
-              Labor / parts reports
-            </Link>
-            <Link href="/assets" className="btn secondary small">
-              Assets & history
-            </Link>
-            <Link href="/ai" className="btn secondary small">
-              AI Assist
-            </Link>
-          </div>
+      </div>
+
+      <div className="panel">
+        <h2>Jump to work</h2>
+        <div className="quick-actions">
+          <Link href="/work-orders" className="btn small">
+            Work orders
+          </Link>
+          <Link href="/schedule" className="btn secondary small">
+            Schedule board
+          </Link>
+          <Link href="/reports" className="btn secondary small">
+            Labor / parts
+          </Link>
+          <Link href="/assets" className="btn secondary small">
+            Assets &amp; history
+          </Link>
+          <Link href="/ai" className="btn secondary small">
+            AI Assist
+          </Link>
         </div>
       </div>
     </>

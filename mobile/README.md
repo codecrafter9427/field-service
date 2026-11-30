@@ -47,14 +47,39 @@ Set `ApiClient(baseUrl = "http://<your-lan-ip>:8003/api/v1")` and ensure the pho
 
 ```bash
 cd products/field-service/mobile
-./gradlew :androidApp:assembleDebug
 ./gradlew :shared:testDebugUnitTest
+./gradlew :androidApp:assembleDebug
+./gradlew :androidApp:assembleRelease
 ```
 
-Windows: `gradlew.bat :androidApp:assembleDebug`
+Windows: `gradlew.bat :androidApp:assembleDebug` / `assembleRelease`
+
+### Release signing (M7)
+
+1. Copy `keystore.properties.example` → `keystore.properties` (gitignored).
+2. Generate a **local** keystore (do **not** commit `*.jks` / passwords):
+
+```bash
+keytool -genkeypair -v -keystore field-service-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias fieldService
+```
+
+3. Fill `storeFile`, passwords, and `keyAlias` in `keystore.properties`.
+4. `./gradlew :androidApp:assembleRelease` → APK under `androidApp/build/outputs/apk/release/`.
+
+Without `keystore.properties`, release builds fall back to the **debug** signing config (CI / local demo only). **Do not store-publish** without a dedicated release keystore and further approval.
+
+### Cleartext / backup
+
+| Build type | `usesCleartextTraffic` | `allowBackup` |
+| --- | --- | --- |
+| debug | true (LAN/emulator HTTP) | true |
+| release | false | false |
+
+Release builds expect HTTPS API endpoints for physical-device pilot.
 
 ## Notes
 
 - Offline scope is **notes + checklist + status only** (no attachments / signoff / time offline)
 - iOS `HttpTransport` remains a Coming Soon stub
 - No paid maps, push, or PDF SDKs
+- App versionName `0.7.0` / versionCode `7` (M7)

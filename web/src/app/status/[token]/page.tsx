@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 
+import { StatusBadge } from "@/components/StatusBadge";
 import {
   fetchPublicJobStatus,
   type CustomerJobStatus,
@@ -49,22 +50,25 @@ export default function CustomerStatusPage() {
   return (
     <main className="status-page">
       <header className="status-hero">
+        <p className="brand-eyebrow">Customer visit update</p>
         <p className="brand">Field Service</p>
         <h1>Job status</h1>
         <p className="page-sub">
-          Read-only visit update for your service appointment.
+          Read-only update for your service appointment — no login required.
         </p>
+        {data ? (
+          <div className="status-signal" aria-live="polite">
+            <StatusBadge status={data.status} />
+          </div>
+        ) : null}
       </header>
 
-      {loading ? <p className="muted">Loading…</p> : null}
+      {loading ? <p className="muted">Loading visit status…</p> : null}
       {error ? <div className="error">{error}</div> : null}
 
       {data ? (
         <section className="panel status-panel">
           <h2>{data.title}</h2>
-          <p>
-            <span className="badge">{data.status.replaceAll("_", " ")}</span>
-          </p>
           <dl className="status-dl">
             <div>
               <dt>Customer</dt>

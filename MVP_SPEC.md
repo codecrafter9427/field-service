@@ -46,7 +46,7 @@ Draft → Scheduled → En Route → In Progress → Waiting for Parts → Compl
 | AI service report | `/api/v1/ai/service-report` | Draft + approve (human edit required) |
 | AI job prep | `/api/v1/ai/job-prep` | History summary + confirm checklist |
 | AI Service Memory | `/api/v1/ai/service-memory` | Recurring-failure search + summarize |
-| Health | `/health` | Milestone 6 |
+| Health | `/health`, `/health/ready` | Milestone 7 |
 
 Shared conventions: REST JSON, pagination/search/sort on lists, error shape `{error:{code,message,details}}`, tenant authorization on every business endpoint.
 

@@ -225,8 +225,8 @@ export default function AIAssistPage() {
     <>
       <h1 className="page-title">AI Assist</h1>
       <p className="page-sub">
-        Demo AI drafts (no Ollama required). Edit and confirm before any business action —
-        AI cannot complete jobs or sign for customers.
+        Confirm-gated drafts (Demo AI / optional Ollama). Edit and confirm before any
+        business action — AI never completes jobs or signs for customers.
       </p>
 
       {error ? <div className="error">{error}</div> : null}

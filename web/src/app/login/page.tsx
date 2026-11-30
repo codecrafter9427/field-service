@@ -31,8 +31,12 @@ export default function LoginPage() {
   return (
     <div className="login-wrap">
       <form className="login-panel" onSubmit={onSubmit}>
+        <p className="brand-eyebrow">Dispatch &amp; field ops</p>
+        <p className="brand">Field Service</p>
         <h1>Field Service</h1>
-        <p>Demo login placeholder for dispatchers and technicians.</p>
+        <p className="login-lead">
+          Sign in to schedule jobs, assign technicians, and track work in the field.
+        </p>
         {error ? <div className="error">{error}</div> : null}
         <label className="field">
           Email

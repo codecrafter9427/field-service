@@ -36,13 +36,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   if (!user) {
-    return <main className="main">Loading…</main>;
+    return <main className="main">Loading workspace…</main>;
   }
 
   return (
     <div className="shell">
       <aside className="sidebar">
-        <div className="brand">Field Service</div>
+        <div className="brand-mark">
+          <span className="brand-eyebrow">Business AI</span>
+          <div className="brand">Field Service</div>
+        </div>
         <nav className="nav" aria-label="Primary">
           {NAV.map((item) => {
             const active =
@@ -60,15 +63,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             );
           })}
         </nav>
-        <div style={{ marginTop: "auto", fontSize: "0.85rem", color: "var(--muted)" }}>
-          <div>{user.display_name}</div>
-          <div>{user.role}</div>
-          <button
-            type="button"
-            className="btn"
-            style={{ marginTop: "0.75rem" }}
-            onClick={logout}
-          >
+        <div className="sidebar-footer">
+          <div>
+            <div className="user-name">{user.display_name}</div>
+            <div className="user-meta">{user.email}</div>
+          </div>
+          <span className="role-chip">{user.role}</span>
+          <button type="button" className="btn ghost-dark small" onClick={logout}>
             Sign out
           </button>
         </div>

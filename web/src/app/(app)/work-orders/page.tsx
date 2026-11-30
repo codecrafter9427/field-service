@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
+import { StatusBadge, formatStatusLabel } from "@/components/StatusBadge";
 import {
   apiGet,
   apiSend,
@@ -338,13 +339,17 @@ export default function WorkOrdersPage() {
 
   return (
     <>
-      <h1 className="page-title">Work Orders</h1>
+      <h1 className="page-title">Work orders</h1>
       <p className="page-sub">
-        Create jobs, assign technicians, update status, notes, checklist, parts, and
-        open a printable service report.
+        Create jobs, assign technicians, update status, notes, checklist, parts,
+        customer status links, and printable service reports.
       </p>
       {error ? <div className="error">{error}</div> : null}
-      {warning ? <div className="badge warn">{warning}</div> : null}
+      {warning ? (
+        <div className="badge warn" style={{ marginBottom: "0.85rem" }}>
+          {warning}
+        </div>
+      ) : null}
 
       <div className="panel">
         <h2>Create work order</h2>
@@ -387,7 +392,7 @@ export default function WorkOrdersPage() {
               <select value={status} onChange={(e) => setStatus(e.target.value)}>
                 {STATUSES.map((s) => (
                   <option key={s} value={s}>
-                    {s}
+                    {formatStatusLabel(s)}
                   </option>
                 ))}
               </select>
@@ -444,23 +449,31 @@ export default function WorkOrdersPage() {
               </thead>
               <tbody>
                 {orders.map((o) => (
-                  <tr key={o.id}>
+                  <tr
+                    key={o.id}
+                    className={[
+                      selectedId === o.id ? "is-selected" : "",
+                      o.overlap_warning ? "has-overlap" : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                  >
                     <td>
                       <button
                         type="button"
-                        className="btn secondary small"
+                        className="job-list-btn"
                         onClick={() => setSelectedId(o.id)}
                       >
-                        {o.title}
+                        <strong>{o.title}</strong>
+                        {o.overlap_warning ? (
+                          <div>
+                            <span className="badge warn">overlap</span>
+                          </div>
+                        ) : null}
                       </button>
-                      {o.overlap_warning ? (
-                        <div>
-                          <span className="badge warn">overlap</span>
-                        </div>
-                      ) : null}
                     </td>
                     <td>
-                      <span className="badge">{o.status}</span>
+                      <StatusBadge status={o.status} />
                     </td>
                     <td>{o.technician_name ?? "—"}</td>
                     <td className="muted">
@@ -480,9 +493,12 @@ export default function WorkOrdersPage() {
             <h2>Job detail</h2>
             {selected ? (
               <>
-                <p>
+                <p style={{ marginTop: 0 }}>
                   <strong>{selected.title}</strong>
                 </p>
+                <div style={{ marginBottom: "0.75rem" }}>
+                  <StatusBadge status={selected.status} />
+                </div>
                 <p className="muted">
                   {selected.technician_name
                     ? `Assigned to ${selected.technician_name}`
@@ -499,11 +515,25 @@ export default function WorkOrdersPage() {
                   >
                     {STATUSES.map((s) => (
                       <option key={s} value={s}>
-                        {s}
+                        {formatStatusLabel(s)}
                       </option>
                     ))}
                   </select>
                 </label>
+                <div className="status-actions" style={{ marginBottom: "0.85rem" }}>
+                  {STATUSES.filter((s) => s !== selected.status)
+                    .slice(0, 4)
+                    .map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        className="btn secondary small"
+                        onClick={() => void onStatusChange(s)}
+                      >
+                        {formatStatusLabel(s)}
+                      </button>
+                    ))}
+                </div>
                 <form className="toolbar" onSubmit={onAssign}>
                   <label className="field" style={{ flex: 1 }}>
                     Assign / reassign

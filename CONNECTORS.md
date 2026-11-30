@@ -15,7 +15,7 @@ http://localhost:8003/api/v1/connectors/insights/v1
 2. **Optional connector key**: if `INSIGHTS_CONNECTOR_KEY` is set in the Field Service env, every connector request must also send  
    `X-Connector-Key: <same value>`.
 
-Tokens are HMAC-signed staff access tokens (opaque to clients). Expiry: `ACCESS_TOKEN_EXPIRE_MINUTES` (default 480).
+Tokens are HMAC-signed staff access tokens (opaque to clients). Expiry: `ACCESS_TOKEN_EXPIRE_MINUTES` (default 240).
 
 ## Endpoints
 
@@ -36,7 +36,7 @@ Tokens are HMAC-signed staff access tokens (opaque to clients). Expiry: `ACCESS_
   "product": "field-service",
   "connector": "insights",
   "version": "v1",
-  "milestone": "6"
+  "milestone": "7"
 }
 ```
 

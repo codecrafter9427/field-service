@@ -4,7 +4,8 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Field Service",
-  description: "Dispatch and technician job execution — portfolio MVP skeleton",
+  description:
+    "Dispatch, schedule, and technician job execution — Field Ops portfolio MVP",
 };
 
 export default function RootLayout({

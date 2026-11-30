@@ -36,7 +36,7 @@ export default function ReportsPage() {
 
   return (
     <>
-      <h1 className="page-title">Reports</h1>
+      <h1 className="page-title">Labor &amp; parts reports</h1>
       <p className="page-sub">
         Job status, labor/parts summary, and printable service reports (browser print —
         no paid PDF API).

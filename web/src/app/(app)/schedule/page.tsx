@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { StatusBadge } from "@/components/StatusBadge";
 import {
   apiGet,
   type ScheduleItem,
@@ -38,9 +39,10 @@ export default function SchedulePage() {
 
   return (
     <>
-      <h1 className="page-title">Schedule</h1>
+      <h1 className="page-title">Schedule board</h1>
       <p className="page-sub">
-        Dispatch list with server-side overlap warnings for the same technician.
+        Technician windows with server-side overlap warnings — warn only, never
+        blocked.
       </p>
       {error ? <div className="error">{error}</div> : null}
 
@@ -82,14 +84,17 @@ export default function SchedulePage() {
             </thead>
             <tbody>
               {items.map((item) => (
-                <tr key={item.work_order_id}>
+                <tr
+                  key={item.work_order_id}
+                  className={item.overlap_warning ? "has-overlap" : undefined}
+                >
                   <td>
                     <strong>{item.title}</strong>
                     <div className="muted">{item.priority}</div>
                   </td>
                   <td>{item.technician_name ?? "Unassigned"}</td>
                   <td>
-                    <span className="badge">{item.status}</span>
+                    <StatusBadge status={item.status} />
                   </td>
                   <td className="muted">
                     {item.scheduled_start

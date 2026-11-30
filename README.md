@@ -2,7 +2,7 @@
 
 Scheduling, dispatch, and job execution MVP for maintenance, repair, and installation businesses.
 
-Portfolio product (Agent C). **Milestone 6** adds a secure customer job-status portal, signed staff tokens, rate limits, backup/CI docs, and a read-only Insights connector. Preserves M5 offline notes/checklist/status sync. No paid APIs.
+Portfolio product (Agent C). **Milestone 7** hardens security (tech role limits, peppered portal hashes, shorter staff TTL), expands tests/CI (web build + Android assemble), adds readiness logging/backup scripts, and an Android release assemble path. Preserves M5/M6 sync + portal. No paid APIs. Not a security certification or GA release.
 
 ## Purpose
 
@@ -62,7 +62,8 @@ python -m scripts.seed
 uvicorn app.main:app --reload --port 8003
 ```
 
-Health: `GET http://localhost:8003/health` → `milestone: "6"`  
+Health: `GET http://localhost:8003/health` → `milestone: "7"`  
+Ready: `GET http://localhost:8003/health/ready` → DB ping  
 OpenAPI: `http://localhost:8003/docs`
 
 ### 4. Web
@@ -89,10 +90,14 @@ pytest -q
 cd ../web
 npm run lint
 npm run typecheck
+npm run build
+
+cd ../mobile
+./gradlew :shared:testDebugUnitTest :androidApp:assembleDebug :androidApp:assembleRelease
 ```
 
-CI: [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (pytest + web lint/typecheck).  
-Backup/restore: [`BACKUP.md`](BACKUP.md). Insights contract: [`CONNECTORS.md`](CONNECTORS.md).
+CI: [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (pytest + web lint/typecheck/build + mobile unit tests/assemble).  
+Backup/restore: [`BACKUP.md`](BACKUP.md) + `scripts/backup_db.*`. Insights contract: [`CONNECTORS.md`](CONNECTORS.md).
 
 ## Demo vs production
 
@@ -101,7 +106,7 @@ Backup/restore: [`BACKUP.md`](BACKUP.md). Insights contract: [`CONNECTORS.md`](C
 | Demo (default) | `DEMO_AUTH_ENABLED=true`, placeholder `SECRET_KEY` allowed (startup warning) |
 | Hardened / prod-like | `ENVIRONMENT=production` or `DEMO_AUTH_ENABLED=false` → **startup fails** if `SECRET_KEY` is still a placeholder; set a strong secret; password policy ≥8 chars when demo auth is off |
 
-Staff tokens expire per `ACCESS_TOKEN_EXPIRE_MINUTES` (default 480). No refresh endpoint — re-login. Login + public portal resolve are rate-limited (in-process).
+Staff tokens expire per `ACCESS_TOKEN_EXPIRE_MINUTES` (default **240**). No refresh endpoint — re-login. Login + public portal resolve are rate-limited (in-process). `TRUST_X_FORWARDED_FOR` defaults false (XFF ignored for rate-limit keys). Portal token hashes are peppered with `SECRET_KEY`.
 
 ## AI setup (works without Ollama)
 
@@ -176,7 +181,7 @@ Scripted checklist: **[DEMO.md](DEMO.md)**.
 - [x] Note `client_operation_id` idempotency + status/checklist `base_updated_at` → 409
 - [x] Android sync badges + conflict resolve
 
-### M6 — Portal + hardening + Insights (this milestone)
+### M6 — Portal + hardening + Insights
 
 - [x] Customer portal links (hash at rest, expiry, revoke) + public redacted job-status
 - [x] Web `/status/[token]` + dispatcher create/copy/revoke UI
@@ -184,24 +189,34 @@ Scripted checklist: **[DEMO.md](DEMO.md)**.
 - [x] `require_roles` on portal admin + Insights connector; audit create/revoke/deny
 - [x] Insights connector `/api/v1/connectors/insights/v1/*` + `CONNECTORS.md`
 - [x] `BACKUP.md`, CI workflow, env guards, milestone `6` / API `0.6.0`
+
+### M7 — Security / testing / CI / ops / Android release (this milestone)
+
+- [x] Technician role hardening: assigned jobs only; no rates; self-agenda; reports/customer mutate staff-only
+- [x] Portal rate-limit tests; permission matrix; sync contract tests with `tech_token`
+- [x] Portal hash pepper (`SECRET_KEY`); default staff TTL 240; `TRUST_X_FORWARDED_FOR=false`
+- [x] Structured request logs + `/health/ready`; backup scripts + restore drill notes
+- [x] CI: web build + Gradle unit tests + `assembleDebug`/`assembleRelease`
+- [x] Android release signingConfig path + keystore docs (no secrets committed); cleartext/backup off in release
+- [x] Milestone `7` / API `0.7.0`
 - [ ] iOS UI layer (backlog)
 - [ ] Offline attachments / signoff / time (out of scope)
-- [ ] Certified e-sign / paid PDF (out of scope)
+- [ ] Certified e-sign / paid PDF / store publish (out of scope — needs further approval)
 
 ## Limitations (current)
 
 - Acknowledgement is **not** a certified electronic signature
 - Print uses browser Print / Save as PDF — no server-side PDF engine
 - Offline sync covers notes/checklist/status only (no attachments/signoff/time offline)
-- Auth is portfolio-grade HMAC bearer tokens — not a full IdP
+- Auth is portfolio-grade HMAC bearer tokens — not a full IdP / **not** a security certification
 - In-memory rate limits reset per process
-- Android device run optional; iOS HTTP transport stubbed
+- Android release APK uses debug signing unless local `keystore.properties` is provided — **not** store-published
 - Attachment binary upload still metadata/Coming Soon
 - Prototype security: local demo secrets in `.env` only
 
 ## API groups
 
-| Group | Prefix | M6 status |
+| Group | Prefix | M7 status |
 | --- | --- | --- |
 | Auth | `/api/v1/auth` | Signed login + `/me` |
 | Customers | `/api/v1/customers` | CRUD + `/service-history` |
